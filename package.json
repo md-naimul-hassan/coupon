@@ -16,7 +16,7 @@
     "db:studio": "prisma studio",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
-    "docker:logs": "docker compose logs -f app"
+    "docker:logs": "docker compose logs -f web"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

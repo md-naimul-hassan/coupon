@@ -19,20 +19,16 @@ Open http://localhost:$PORT for the site and http://localhost:$PORT/admin for th
 
 ## Run it in Docker
 
-`compose.yaml` builds and runs the Next.js app only (standalone output, Node 24). It reads `PORT` and `DATABASE_URL` from `.env` (or `.env.local`), publishes the app on that same port, and needs the database reachable during the build as well as at run time.
+The image holds the Next.js app only (standalone output, Node 24); Postgres runs elsewhere. Settings come from `.env`. A `localhost` database address in `DATABASE_URL` is pointed at this machine (`host.docker.internal`) automatically, so the same `.env` works for `npm run dev` and Docker. Apply migrations first with `npm run db:deploy`.
 
 ```bash
-npm run db:deploy              # apply migrations to the database first (from this machine)
-npm run docker:up              # build and start on http://localhost:$PORT
-npm run docker:logs
-npm run docker:down
+docker build --secret id=env,src=.env -t coupon-app .             # build (needs the database: pages are prerendered)
+docker run -d --name coupon-app --env-file .env -p 3002:3002 coupon-app
 ```
 
-Inside the container `localhost` is the container itself. If Postgres runs on this machine, use `host.docker.internal` in the URL, for example by overriding it for Docker only:
+Keep `-p` in step with `PORT` in `.env`. Or do both with Compose: `docker compose up -d --build` (container `coupon-code`; also `npm run docker:up`, `docker:logs`, `docker:down`). Use one or the other, since both publish the same port. To stop and remove a plain `docker run` container: `docker rm -f coupon-app`.
 
-```bash
-DATABASE_URL=postgres://user:pass@host.docker.internal:5432/coupon_app npm run docker:up
-```
+The image reports its health from `GET /api/health` (200 when the server and database are up, 503 when the database is unreachable); `docker ps` shows it as `healthy` or `unhealthy`.
 
 | Script | What it does |
 |---|---|
