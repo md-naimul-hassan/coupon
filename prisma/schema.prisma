@@ -1,0 +1,176 @@
+// Coupon catalogue for domain, hosting and VPN deals.
+//
+// Columns named search_* hold text normalised by normalize() in src/lib/search/text.ts.
+// They are written by src/lib/catalog/derive.ts on every insert/update, never by hand.
+// Extra CHECK constraints and the search SQL functions live in the migration files.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  EDITOR
+}
+
+enum CouponStatus {
+  ACTIVE
+  INACTIVE
+  EXPIRED
+}
+
+enum DiscountType {
+  /// discountValue is a percentage (1–100).
+  PERCENTAGE
+  /// discountValue is an amount off, in USD.
+  FIXED_AMOUNT
+  /// discountValue is the price you pay, per billingPeriod.
+  SPECIAL_PRICE
+  /// discountValue is a number of free months.
+  FREE_MONTHS
+  /// Something included for free; `freebie` names it. discountValue is unused.
+  FREEBIE
+}
+
+enum BillingPeriod {
+  MONTH
+  YEAR
+  ONCE
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String    @map("password_hash")
+  role         Role      @default(EDITOR)
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions     Session[]
+
+  @@map("users")
+}
+
+/// Admin sessions. `id` is the SHA-256 of the cookie token, so a leaked table can't be replayed.
+model Session {
+  id        String   @id
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Failed sign-in attempts, used to slow down password guessing.
+model LoginAttempt {
+  id        BigInt   @id @default(autoincrement())
+  key       String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([key, createdAt])
+  @@map("login_attempts")
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  name        String     @unique
+  /// Page heading, e.g. "Domain coupons".
+  headline    String
+  description String     @default("")
+  sortOrder   Int        @default(0) @map("sort_order")
+  searchName  String     @map("search_name")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  coupons     Coupon[]
+  providers   Provider[] @relation("ProviderCategories")
+
+  @@index([sortOrder])
+  @@map("categories")
+}
+
+model Provider {
+  id            String     @id @default(cuid())
+  slug          String     @unique
+  name          String     @unique
+  /// Other spellings people type, e.g. "porchlight" for "Porchlight Domains".
+  aliases       String[]   @default([])
+  description   String     @default("")
+  websiteUrl    String     @map("website_url")
+  /// Used for coupons that have no link of their own.
+  affiliateUrl  String?    @map("affiliate_url")
+  logoUrl       String?    @map("logo_url")
+  /// Hue (0–360) of the monogram shown when there is no logo.
+  hue           Int        @default(220)
+  /// Ranking tie-breaker; higher shows first.
+  popularity    Int        @default(0)
+  isActive      Boolean    @default(true) @map("is_active")
+  searchName    String     @map("search_name")
+  /// Normalised aliases joined by "|".
+  searchAliases String     @default("") @map("search_aliases")
+  /// Name and aliases with spaces removed, space-separated.
+  searchCompact String     @default("") @map("search_compact")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  coupons       Coupon[]
+  categories    Category[] @relation("ProviderCategories")
+
+  @@index([isActive, popularity(sort: Desc)])
+  @@map("providers")
+}
+
+model Coupon {
+  id                String         @id @default(cuid())
+  title             String
+  slug              String         @unique
+  description       String         @default("")
+  /// Null for deals that apply through the link.
+  couponCode        String?        @map("coupon_code")
+  discountType      DiscountType   @map("discount_type")
+  discountValue     Decimal?       @map("discount_value") @db.Decimal(10, 2)
+  billingPeriod     BillingPeriod? @map("billing_period")
+  /// What the plan costs per billingPeriod after the first term.
+  freebie           String?
+  terms             String         @default("")
+  categoryId        String         @map("category_id")
+  category          Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  providerId        String         @map("provider_id")
+  provider          Provider       @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  affiliateUrl      String?        @map("affiliate_url")
+  expirationDate    DateTime?      @map("expiration_date") @db.Date
+  isVerified        Boolean        @default(false) @map("is_verified")
+  verifiedAt        DateTime?      @map("verified_at") @db.Timestamptz(3)
+  isFeatured        Boolean        @default(false) @map("is_featured")
+  isTrending        Boolean        @default(false) @map("is_trending")
+  status            CouponStatus   @default(ACTIVE)
+  clicks            Int            @default(0)
+  /// Comparable size of the discount, used by the "Biggest discount" sort.
+  discountWeight    Float          @default(0) @map("discount_weight")
+  /// Percentage used by the minimum-discount filter (0 when not a percentage).
+  discountPercent   Int            @default(0) @map("discount_percent")
+  searchTitle       String         @map("search_title")
+  searchDescription String         @map("search_description")
+  searchCode        String         @default("") @map("search_code")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([providerId, couponCode])
+  @@index([status, expirationDate])
+  @@index([categoryId, status])
+  @@index([providerId, status])
+  @@index([isFeatured, status])
+  @@index([isTrending, status])
+  @@index([clicks(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([discountWeight(sort: Desc)])
+  @@map("coupons")
+}

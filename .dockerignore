@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+build
+src/generated
+.env*
+!.env.example
+.git
+.claude
+.DS_Store
+*.tsbuildinfo
+npm-debug.log*
+legacy-drizzle-backup.tgz
+Dockerfile
+compose.yaml

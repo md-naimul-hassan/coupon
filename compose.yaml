@@ -1,0 +1,29 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-}
+      secrets:
+        - database_url
+      extra_hosts:
+        - "host.docker.internal:host-gateway"
+    image: coupon-app
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
+    environment:
+      PORT: ${PORT:-3002}
+      HOSTNAME: 0.0.0.0
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+    ports:
+      - "${PORT:-3002}:${PORT:-3002}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+secrets:
+  database_url:
+    environment: DATABASE_URL
