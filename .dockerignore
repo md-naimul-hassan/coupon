@@ -12,4 +12,4 @@ src/generated
 npm-debug.log*
 legacy-drizzle-backup.tgz
 Dockerfile
-compose.yaml
+docker-compose.yaml

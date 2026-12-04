@@ -1,0 +1,33 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # The build prerenders pages from the database, so it reads .env as a secret.
+      secrets:
+        - env
+      extra_hosts:
+        - "host.docker.internal:host-gateway"
+    image: coupon-app
+    container_name: coupon-code
+    # DATABASE_URL, ADMIN_* and the rest. A localhost DATABASE_URL is pointed at this
+    # machine automatically (src/lib/db.ts).
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-3002}
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "${PORT:-3002}:${PORT:-3002}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${PORT:-3002}/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+secrets:
+  env:
+    file: ./.env

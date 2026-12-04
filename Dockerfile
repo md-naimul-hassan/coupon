@@ -1,37 +1,60 @@
-# syntax=docker/dockerfile:1.10
+# syntax=docker/dockerfile:1
 
-FROM node:24-alpine AS base
+# ---- Base ----
+FROM node:22-alpine AS base
+
+# Inside Docker "localhost" is the container, so src/lib/db.ts points a localhost
+# DATABASE_URL at the host machine instead (same .env works on the host and in Docker).
+ENV DATABASE_LOCALHOST_ALIAS=host.docker.internal
+
+# ---- Dependencies ----
+FROM base AS deps
 WORKDIR /app
 
-# Dependencies (postinstall's prisma generate runs in the build stage instead).
-FROM base AS deps
+# Copy package files for install
 COPY package.json package-lock.json ./
-# The npm download cache survives between builds, so later builds skip most downloads.
+
+# Install all dependencies (including devDependencies for the build stage).
+# --ignore-scripts: postinstall runs `prisma generate`, but prisma/ is not copied yet;
+# the build stage generates the client. The npm cache is kept between builds.
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 
-# Build: prisma generate + next build. Settings come from .env, mounted as a secret
-# (docker build --secret id=env,src=.env -t coupon-app .) and never stored in a layer.
+# ---- Build ----
 FROM base AS builder
+WORKDIR /app
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1
-RUN --mount=type=secret,id=env sh docker/build.sh
 
-# Runtime: the standalone server only.
+# Build the Next.js application (standalone output).
+# The build reads the database to prerender pages, so .env is mounted for this step only,
+# as .env.local (Next and Prisma load it; unlike .env it is not copied into the output):
+#   docker build --secret id=env,src=.env -t coupon-app .
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN --mount=type=secret,id=env,target=/app/.env.local npm run build
+
+# ---- Production ----
 FROM base AS runner
-ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1 \
-    HOSTNAME=0.0.0.0 \
-    PORT=3002
-RUN addgroup -S nodejs -g 1001 && adduser -S nextjs -u 1001 -G nodejs
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Create a non-root user for security
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 nextjs
+
+# Copy the standalone build output
+COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --chmod=755 docker/start.sh /usr/local/bin/start.sh
+
 USER nextjs
-EXPOSE 3002
-# Healthy when the server answers and the database is reachable (see src/app/api/health).
-HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
-    CMD wget -qO- "http://127.0.0.1:${PORT}/api/health" >/dev/null || exit 1
-# server.js listens on $PORT, set at run time; start.sh points a localhost DATABASE_URL at the host.
-CMD ["start.sh"]
+
+# Default port — overridable via docker-compose or `docker run -e PORT=...`
+ENV PORT=3002
+ENV HOSTNAME="0.0.0.0"
+
+EXPOSE ${PORT}
+
+CMD ["node", "server.js"]
