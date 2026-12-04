@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/next.mjs dev",
-    "build": "prisma generate && next build",
-    "start": "node scripts/next.mjs start",
+    "dev": "node init && node scripts/next.mjs dev",
+    "build": "node init && prisma generate && next build",
+    "start": "node init && node scripts/next.mjs start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "postinstall": "prisma generate",
@@ -16,7 +16,7 @@
     "db:studio": "prisma studio",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
-    "docker:logs": "docker compose logs -f app"
+    "docker:logs": "docker compose logs -f web"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
