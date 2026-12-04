@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
       # The build prerenders pages from the database, so it reads .env as a secret.
       secrets:
-        - env
+        - _env
       extra_hosts:
         - "host.docker.internal:host-gateway"
     image: coupon-app
@@ -29,5 +29,6 @@ services:
     restart: unless-stopped
 
 secrets:
-  env:
+  # Same id Render uses for a Secret File named .env.
+  _env:
     file: ./.env

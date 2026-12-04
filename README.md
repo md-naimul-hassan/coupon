@@ -22,13 +22,19 @@ Open http://localhost:$PORT for the site and http://localhost:$PORT/admin for th
 The image holds the Next.js app only (standalone output, Node 24); Postgres runs elsewhere. Settings come from `.env`. A `localhost` database address in `DATABASE_URL` is pointed at this machine (`host.docker.internal`) automatically, so the same `.env` works for `npm run dev` and Docker. Apply migrations first with `npm run db:deploy`.
 
 ```bash
-docker build --secret id=env,src=.env -t coupon-app .             # build (needs the database: pages are prerendered)
+docker build --secret id=_env,src=.env -t coupon-app .             # build (needs the database: pages are prerendered)
 docker run -d --name coupon-app --env-file .env -p 3002:3002 coupon-app
 ```
 
 Keep `-p` in step with `PORT` in `.env`. Or do both with Compose: `docker compose up -d --build` (container `coupon-code`; also `npm run docker:up`, `docker:logs`, `docker:down`). Use one or the other, since both publish the same port. To stop and remove a plain `docker run` container: `docker rm -f coupon-app`.
 
 The image reports its health from `GET /api/health` (200 when the server and database are up, 503 when the database is unreachable); `docker ps` shows it as `healthy` or `unhealthy`.
+
+### Deploy on Render (Docker)
+
+1. Add a **Secret File** named `.env` to the service (Environment tab) with `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `NEXT_PUBLIC_SITE_URL`. The build mounts it as the `_env` secret. Also set the same values as environment variables for run time.
+2. `DATABASE_URL` must be a database Render can reach (Render Postgres, Neon, Supabase…), not `localhost`. Apply migrations to it once with `npm run db:deploy`.
+3. Render sets `PORT` itself. Set the Health Check Path to `/api/health`.
 
 | Script | What it does |
 |---|---|

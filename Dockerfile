@@ -28,10 +28,12 @@ COPY . .
 
 # Build the Next.js application (standalone output).
 # The build reads the database to prerender pages, so .env is mounted for this step only,
-# as .env.local (Next and Prisma load it; unlike .env it is not copied into the output):
-#   docker build --secret id=env,src=.env -t coupon-app .
+# as .env.local (Next and Prisma load it; unlike .env it is not copied into the output).
+# The secret id is "_env": that is the id Render gives a Secret File named ".env".
+#   Local:  docker build --secret id=_env,src=.env -t coupon-app .
+#   Render: add a Secret File named .env (DATABASE_URL etc.) to the service.
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN --mount=type=secret,id=env,target=/app/.env.local npm run build
+RUN --mount=type=secret,id=_env,target=/app/.env.local,required=true npm run build
 
 # ---- Production ----
 FROM base AS runner
