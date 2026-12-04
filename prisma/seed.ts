@@ -196,6 +196,7 @@ async function main() {
     };
     await prisma.coupon.upsert({ where: { slug }, create: { ...data, slug }, update: data });
   }
+  
 
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD;
